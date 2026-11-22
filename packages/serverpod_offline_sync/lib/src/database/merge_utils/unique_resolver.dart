@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:meta/meta.dart';
 import 'package:serverpod_database/serverpod_database.dart' show ColumnType;
 import 'package:serverpod_serialization/serverpod_serialization.dart';
@@ -359,6 +361,15 @@ bool projectionValuesEqual(Object? left, Object? right) {
   }
   if (left is List && right is List) {
     if (left.length != right.length) return false;
+    // SQLite blobs are integer lists. Compare bytes without recursively
+    // interpreting each byte as a projected domain value.
+    if (left is List<int> && right is List<int>) {
+      if (identical(left, right)) return true;
+      for (var index = 0; index < left.length; index++) {
+        if (left[index] != right[index]) return false;
+      }
+      return true;
+    }
     for (var index = 0; index < left.length; index++) {
       if (!projectionValuesEqual(left[index], right[index])) return false;
     }
@@ -375,6 +386,9 @@ bool projectionValuesEqual(Object? left, Object? right) {
 /// Parses [value] as a UUID when it is one, otherwise null.
 @internal
 UuidValue? tryUuidValue(Object? value) {
+  if (value is! UuidValue && value is! String && value is! Uint8List) {
+    return null;
+  }
   try {
     return value.toUuidValue();
   } on Object {
